@@ -1,3 +1,4 @@
+
 // owockibot → GitHub Issues sync
 // Polls the bounty board API and mirrors open bounties as GitHub Issues.
 // Supports demo mode for first-run demonstration.
@@ -132,151 +133,224 @@ function githubRequest(method, path, body = null) {
       path,
       method,
       headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'owockibot-bounty-sync/1.0',
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        'Authorization': `token ${GITHUB_TOKEN}`,
+        'User-Agent': 'owockibot-sync/1.0',
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json',
       },
     };
-    const req = https.request(options, res => {
+
+    const req = https.request(options, (res) => {
       let data = '';
-      res.on('data', chunk => data += chunk);
+      res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
         try {
-          const parsed = data ? JSON.parse(data) : {};
-          if (res.statusCode >= 400) reject(new Error(`GitHub API ${res.statusCode}: ${JSON.stringify(parsed)}`));
-          else resolve(parsed);
-        } catch (e) { reject(e); }
+          const parsed = data ? JSON.parse(data) : null;
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve(parsed);
+          } else {
+            reject(new Error(`GitHub API error ${res.statusCode}: ${JSON.stringify(parsed)}`));
+          }
+        } catch (e) {
+          reject(new Error(`Failed to parse response: ${e.message}`));
+        }
       });
     });
+
     req.on('error', reject);
-    if (body) req.write(JSON.stringify(body));
+
+    if (body) {
+      req.write(JSON.stringify(body));
+    }
     req.end();
   });
 }
 
-async function ensureLabel(owner, repo, label) {
-  try {
-    await githubRequest('GET', `/repos/${owner}/${repo}/labels/${encodeURIComponent(label.name)}`);
-  } catch {
-    try {
-      await githubRequest('POST', `/repos/${owner}/${repo}/labels`, label);
-      console.log(`  Created label: ${label.name}`);
-    } catch (e) { console.warn(`  Could not create label "${label.name}": ${e.message}`); }
+async function fetchBounties() {
+  if (DEMO_MODE) {
+    console.log('Demo mode: using mock bounties');
+    return MOCK_BOUNTIES;
   }
-}
 
-async function getExistingIssues(owner, repo) {
-  return githubRequest('GET', `/repos/${owner}/${repo}/issues?state=all&labels=owockibot&per_page=100`);
-}
-
-function buildIssueBody(b) {
-  const claimLine = b.claimedBy ? `\n> 🔒 **Claimed by:** \`${b.claimedBy}\`` : '';
-  return `## ${b.title}
-
-${b.description}
-
----
-
-| Field | Value |
-|---|---|
-| **Reward** | $${b.reward} ${b.currency} |
-| **Category** | ${b.category} |
-| **Deadline** | ${b.deadline || 'Open'} |
-| **Status** | ${b.status} |
-| **Bounty ID** | \`${b.id}\` |
-${claimLine}
-
----
-
-🔗 **[View on owockibot.xyz →](${b.url})**
-
-> _This issue is automatically synced from the [owockibot bounty board](https://owockibot.xyz/bounty). Do not edit manually._
-`;
-}
-
-function fetchBounties() {
   return new Promise((resolve, reject) => {
-    const url = `${API_BASE}/bounties?status=open`;
-    const protocol = url.startsWith('https') ? https : http;
-    protocol.get(url, { headers: { 'Accept': 'application/json', 'User-Agent': 'owockibot-bounty-sync/1.0' } }, res => {
+    const url = new URL(`${API_BASE}/bounties`);
+    const client = url.protocol === 'https:' ? https : http;
+
+    const options = {
+      hostname: url.hostname,
+      path: url.pathname + url.search,
+      method: 'GET',
+      headers: { 'Accept': 'application/json' },
+    };
+
+    const req = client.request(options, (res) => {
       let data = '';
-      res.on('data', c => data += c);
+      res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
-        try { const p = JSON.parse(data); resolve(p.bounties || p); }
-        catch (e) { reject(e); }
+        try {
+          resolve(JSON.parse(data));
+        } catch (e) {
+          reject(new Error(`Failed to parse bounty API response: ${e.message}`));
+        }
       });
-    }).on('error', reject);
+    });
+
+    req.on('error', reject);
+    req.end();
   });
 }
 
-async function main() {
-  const [owner, repo] = GITHUB_REPO.split('/');
-  console.log(`\n🤖 owockibot bounty sync`);
-  console.log(`   Repo: ${GITHUB_REPO}`);
-  console.log(`   Mode: ${DEMO_MODE ? 'DEMO' : 'LIVE'}\n`);
+const [owner, repo] = GITHUB_REPO.split('/');
 
-  let bounties;
-  if (DEMO_MODE) {
-    console.log('📦 Using mock bounty data (demo mode)');
-    bounties = MOCK_BOUNTIES;
-  } else {
-    console.log('🌐 Fetching from owockibot API...');
-    try {
-      bounties = await fetchBounties();
-      if (!Array.isArray(bounties) || !bounties.length) throw new Error('Empty response');
-      console.log(`✅ Fetched ${bounties.length} bounties`);
-    } catch (e) {
-      console.warn(`⚠️  API unavailable (${e.message}), falling back to mock data`);
-      bounties = MOCK_BOUNTIES;
+async function ensureLabel(label) {
+  try {
+    await githubRequest('GET', `/repos/${owner}/${repo}/labels/${encodeURIComponent(label.name)}`);
+    // Label exists — update it to keep color/description in sync
+    await githubRequest('PATCH', `/repos/${owner}/${repo}/labels/${encodeURIComponent(label.name)}`, {
+      color: label.color,
+      description: label.description,
+    });
+  } catch (err) {
+    if (err.message.includes('404')) {
+      await githubRequest('POST', `/repos/${owner}/${repo}/labels`, {
+        name: label.name,
+        color: label.color,
+        description: label.description,
+      });
+      console.log(`  Created label: ${label.name}`);
+    } else {
+      throw err;
     }
   }
+}
 
-  console.log('\n🏷️  Ensuring labels exist...');
+function buildIssueBody(bounty) {
+  const lines = [
+    `**Bounty ID:** \`${bounty.id}\``,
+    `**Reward:** ${bounty.reward} ${bounty.currency}`,
+    `**Category:** ${bounty.category}`,
+    `**Status:** ${bounty.status}`,
+    `**Posted:** ${bounty.postedAt}`,
+    `**Deadline:** ${bounty.deadline}`,
+    '',
+    '---',
+    '',
+    bounty.description,
+    '',
+    '---',
+    '',
+    `🔗 [View on owockibot.xyz](${bounty.url})`,
+  ];
+
+  if (bounty.status === 'claimed' && bounty.claimedBy) {
+    lines.splice(5, 0, `**Claimed by:** \`${bounty.claimedBy}\``);
+  }
+
+  return lines.join('\n');
+}
+
+async function getExistingIssues() {
+  const issues = [];
+  let page = 1;
+  while (true) {
+    const batch = await githubRequest(
+      'GET',
+      `/repos/${owner}/${repo}/issues?labels=owockibot&state=all&per_page=100&page=${page}`
+    );
+    if (!batch || batch.length === 0) break;
+    issues.push(...batch);
+    if (batch.length < 100) break;
+    page++;
+  }
+  return issues;
+}
+
+function findBountyIdInBody(body) {
+  if (!body) return null;
+  const match = body.match(/\*\*Bounty ID:\*\*\s+`([^`]+)`/);
+  return match ? match[1] : null;
+}
+
+async function syncBounty(bounty, existingIssues) {
+  const labels = [
+    OWOCKIBOT_LABEL.name,
+    categoryLabel(bounty.category).name,
+    rewardTierLabel(bounty.reward).name,
+    STATUS_LABELS[bounty.status] ? STATUS_LABELS[bounty.status].name : 'status: open',
+  ];
+
+  const title = `[owockibot] ${bounty.title}`;
+  const body  = buildIssueBody(bounty);
+
+  const existing = existingIssues.find((i) => findBountyIdInBody(i.body) === bounty.id);
+
+  if (existing) {
+    const desiredState = (bounty.status === 'completed') ? 'closed' : 'open';
+    await githubRequest('PATCH', `/repos/${owner}/${repo}/issues/${existing.number}`, {
+      title,
+      body,
+      labels,
+      state: desiredState,
+    });
+    console.log(`  Updated issue #${existing.number} for ${bounty.id}`);
+  } else {
+    if (bounty.status === 'completed') {
+      console.log(`  Skipping completed bounty ${bounty.id} (no existing issue)`);
+      return;
+    }
+    const created = await githubRequest('POST', `/repos/${owner}/${repo}/issues`, {
+      title,
+      body,
+      labels,
+    });
+    console.log(`  Created issue #${created.number} for ${bounty.id}`);
+  }
+}
+
+async function main() {
+  console.log(`owockibot sync starting — repo: ${GITHUB_REPO}, demo: ${DEMO_MODE}`);
+
+  // Ensure all labels exist
   const allLabels = [
     OWOCKIBOT_LABEL,
     ...Object.values(STATUS_LABELS),
-    rewardTierLabel(0), rewardTierLabel(200), rewardTierLabel(500), rewardTierLabel(1000),
-    ...Object.keys(CATEGORY_COLORS).map(categoryLabel),
+    ...['Engineering', 'Content', 'Design', 'Research', 'Security', 'Translation'].map(categoryLabel),
+    rewardTierLabel(1200),
+    rewardTierLabel(750),
+    rewardTierLabel(200),
+    rewardTierLabel(75),
   ];
-  for (const label of allLabels) await ensureLabel(owner, repo, label);
 
-  console.log('\n🔍 Loading existing synced issues...');
-  const existing = await getExistingIssues(owner, repo);
-  const issueByBountyId = {};
-  for (const issue of existing) {
-    const match = issue.body && issue.body.match(/`(owk-[^`]+)`/);
-    if (match) issueByBountyId[match[1]] = issue;
+  // Deduplicate by name
+  const seen = new Set();
+  const uniqueLabels = allLabels.filter((l) => {
+    if (seen.has(l.name)) return false;
+    seen.add(l.name);
+    return true;
+  });
+
+  console.log('Ensuring labels exist...');
+  for (const label of uniqueLabels) {
+    await ensureLabel(label);
   }
 
-  console.log('\n🔄 Syncing bounties...\n');
-  let created = 0, updated = 0, skipped = 0;
+  console.log('Fetching bounties...');
+  const bounties = await fetchBounties();
+  console.log(`  Found ${bounties.length} bounties`);
 
-  for (const b of bounties) {
-    const labels = [OWOCKIBOT_LABEL.name, rewardTierLabel(b.reward).name, categoryLabel(b.category).name, (STATUS_LABELS[b.status] || STATUS_LABELS.open).name];
-    const body  = buildIssueBody(b);
-    const state = b.status === 'completed' ? 'closed' : 'open';
+  console.log('Fetching existing GitHub issues...');
+  const existingIssues = await getExistingIssues();
+  console.log(`  Found ${existingIssues.length} existing owockibot issues`);
 
-    if (issueByBountyId[b.id]) {
-      const issue = issueByBountyId[b.id];
-      if (issue.body !== body || issue.state !== state || !labels.every(l => issue.labels.some(il => il.name === l))) {
-        await githubRequest('PATCH', `/repos/${owner}/${repo}/issues/${issue.number}`, { title: `[owockibot] ${b.title}`, body, labels, state });
-        console.log(`  ✏️  Updated  #${issue.number} — ${b.title.slice(0, 55)}`);
-        updated++;
-      } else {
-        console.log(`  ⏭️  Skipped  #${issue.number} — no changes`);
-        skipped++;
-      }
-    } else {
-      const issue = await githubRequest('POST', `/repos/${owner}/${repo}/issues`, { title: `[owockibot] ${b.title}`, body, labels });
-      if (state === 'closed') await githubRequest('PATCH', `/repos/${owner}/${repo}/issues/${issue.number}`, { state: 'closed' });
-      console.log(`  ✅ Created  #${issue.number} — ${b.title.slice(0, 55)}`);
-      created++;
-    }
+  console.log('Syncing bounties to GitHub Issues...');
+  for (const bounty of bounties) {
+    await syncBounty(bounty, existingIssues);
   }
 
-  console.log(`\n📊 Done — Created: ${created}  Updated: ${updated}  Skipped: ${skipped}\n`);
+  console.log('Sync complete.');
 }
 
-main().catch(e => { console.error('Fatal error:', e); process.exit(1); });
+main().catch((err) => {
+  console.error('Sync failed:', err);
+  process.exit(1);
+});
