@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>owockibot — Contributor Reputation Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f0f13;
+      --surface: #1a1a24;
+      --surface2: #22222f;
+      --border: #2e2e3e;
+      --accent: #00e887;
+      --accent2: #7c3aed;
+      --accent3: #2563eb;
+      --text: #e8e8f0;
+      --muted: #8888aa;
+      --gold: #f59e0b;
+      --silver: #94a3b8;
+      --bronze: #b45309;
+      --red: #dc2626;
+      --green: #16a34a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.5px;
+    }
+    .logo span { color: var(--text); }
+    .search-bar {
+      display: flex;
+      gap: 0.5rem;
+      flex: 1;
+      max-width: 480px;
+    }
+    .search-bar input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 1rem;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .search-bar input:focus { border-color: var(--accent); }
+    .search-bar button {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem 1.2rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.95rem;
+      transition: opacity 0.2s;
+    }
+    .search-bar button:hover { opacity: 0.85; }
+    main { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+    /* Profile card */
+    .profile-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      display: flex;
+      gap: 2rem;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      margin-bottom: 2rem;
+    }
+    .avatar {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent2), var(--accent));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .profile-info { flex: 1; min-width: 200px; }
+    .profile-info h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.25rem; }
+    .wallet-address {
+      font-family: monospace;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+    .profile-tags { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .tag {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0.2rem 0.75rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .tag.accent { border-color: var(--accent); color: var(--accent); }
+    .rep-score {
+      text-align: center;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 2rem;
+      min-width: 140px;
+    }
+    .rep-score .score-num {
+      font-size: 2.8rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .rep-score .score-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .rep-score .score-rank {
+      font-size: 0.85rem;
+      color: var(--gold);
+      margin-top: 0.4rem;
+      font-weight: 600;
+    }
+
+    /* Stats grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1rem;
+      text-align: center;
+    }
+    .stat-card .stat-val {
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 0.2rem;
+    }
+    .stat-card .stat-lbl {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .stat-card.green .stat-val { color: var(--accent); }
+    .stat-card.purple .stat-val { color: var(--accent2); }
+    .stat-card.blue .stat-val { color: var(--accent3); }
+    .stat-card.gold .stat-val { color: var(--gold); }
+
+    /* Two-column layout */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem; }
+    @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* Section panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-header .icon { margin-right: 0.5rem; }
+
+    /* Streak calendar */
+    .streak-grid {
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+    .streak-cell {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      background: var(--surface2);
+    }
+    .streak-cell.lvl1 { background: #064e3b; }
+    .streak-cell.lvl2 { background: #065f46; }
+    .streak-cell.lvl3 { background: #059669; }
+    .streak-cell.lvl4 { background: var(--accent); }
+    .streak-legend {
+      padding: 0 1.25rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .streak-legend .cell {
+      width: 12px; height: 12px; border-radius: 2px;
+    }
+
+    /* Category expertise bars */
+    .expertise-list { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.85rem; }
+    .expertise-item {}
+    .expertise-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      margin-bottom: 0.3rem;
+    }
+    .expertise-header .cat-name { font-weight: 500; }
+    .expertise-header .cat-pct { color: var(--muted); }
+    .bar-track {
+      background: var(--surface2);
+      border-radius: 4px;
+      height: 7px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.8s ease;
+    }
+
+    /* Completed bounties table */
+    .bounty-list { padding: 0; }
+    .bounty-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.85rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+      transition: background 0.15s;
+    }
+    .bounty-row:last-child { border-bottom: none; }
+    .bounty-row:hover { background: var(--surface2); }
+    .bounty-row .bounty-id {
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-width: 60px;
+    }
+    .bounty-row .bounty-title { flex: 1; font-weight: 500; }
+    .bounty-row .bounty-cat {
+      font-size: 0.75rem;
+      padding: 0.15rem 0.6rem;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+    .bounty-row .bounty-reward {
+      font-weight: 700;
+      color: var(--accent);
+      min-width: 70px;
+      text-align: right;
+    }
+    .bounty-row .bounty-date { color: var(--muted); font-size: 0.78rem; min-width: 80px; text-align: right; }
+
+    /* Badges */
+    .badges-grid {
+      padding: 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .badge {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.35rem;
+      min-width: 90px;
+      text-align: center;
+      transition: border-color 0.2s;
+    }
+    .badge:hover { border-color: var(--accent); }
+    .badge .badge-icon { font-size: 1.8rem; }
+    .badge .badge-name { font-size: 0.72rem; color: var(--muted); font-weight: 500; }
+    .badge.earned { border-color: var(--accent2); }
+    .badge.earned .badge-name { color: var(--accent); }
+
+    /* Onchain proof section */
+    .onchain-list { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; }
+    .onchain-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.85rem;
+      padding: 0.5rem 0.75rem;
+      background: var(--surface2);
+      border-radius: 8px;
+    }
+    .onchain-item .tx-hash {
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: var(--accent3);
+      flex: 1;
+    }
+    .onchain-item .tx-amount { font-weight: 700; color: var(--accent); }
+    .onchain-item a { color: var(--accent3); text-decoration: none; font-size: 0.78rem; }
+    .onchain-item a:hover { text-decoration: underline; }
+
+    /* Loading / empty state */
+    .empty-state {
+      text-align: center;
+      padding: 3rem 1rem;
+      color: var(--muted);
+    }
+    .empty-state .big-icon { font-size: 3rem; margin-bottom: 1rem; }
+
+    /* Error banner */
+    .error-banner {
+      background: #3b0a0a;
+      border: 1px solid var(--red);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      color: #fca5a5;
+      font-size: 0.88rem;
+      margin-bottom: 1.5rem;
+      display: none;
+    }
+    .error-banner.visible { display: block; }
+
+    /* Loading spinner */
+    .spinner {
+      display: inline-block;
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 0.4rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-overlay {
+      text-align: center;
+      padding: 2rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    footer {
+      text-align: center;
+      padding: 2rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+      border-top: 1px solid var(--border);
+      margin-top: 2rem;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">owocki<span>bot</span> <span style="color:var(--muted);font-weight:400;font-size:1rem;">/ reputation</span></div>
+  <div class="search-bar">
+    <input type="text" id="addressInput" placeholder="Enter wallet address or ENS (e.g. 0xaBcD…1234)" />
+    <button onclick="loadProfile()">Look up</button>
+  </div>
+</header>
+
+<main>
+  <div id="errorBanner" class="error-banner"></div>
+
+  <div id="loadingState" class="loading-overlay" style="display:none;">
+    <span class="spinner"></span> Loading contributor profile…
+  </div>
+
+  <div id="dashboard" style="display:none;">
+
+    <!-- Profile card -->
+    <div class="profile-card">
+      <div class="avatar" id="avatarEl">?</div>
+      <div class="profile-info">
+        <h1 id="profileName">—</h1>
+        <div class="wallet-address" id="profileAddress">—</div>
+        <div class="profile-tags" id="profileTags"></div>
+      </div>
+      <div class="rep-score">
+        <div class="score-num" id="repScore">0</div>
+        <div class="score-label">Rep Score</div>
+        <div class="score-rank" id="repRank">—</div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card green">
+        <div class="stat-val" id="statCompleted">0</div>
+        <div class="stat-lbl">Completed</div>
+      </div>
+      <div class="stat-card gold">
+        <div class="stat-val" id="statEarned">$0</div>
+        <div class="stat-lbl">Total Earned</div>
+      </div>
+      <div class="stat-card purple">
+        <div class="stat-val" id="statStreak">0</div>
+        <div class="stat-lbl">Day Streak</div>
+      </div>
+      <div class="stat-card blue">
+        <div class="stat-val" id="statCategories">0</div>
+        <div class="stat-lbl">Categories</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <!-- Activity streak -->
+      <div class="panel">
+        <div class="panel-header">
+          <span><span class="icon">📅</span>Activity (last 16 weeks)</span>
+          <span id="streakLabel" style="color:var(--accent);font-size:0.85rem;"></span>
+        </div>
+        <div class="streak-grid" id="streakGrid"></div>
+        <div class="streak-legend">
+          Less
+          <div class="cell" style="background:var(--surface2)"></div>
+          <div class="cell" style="background:#064e3b"></div>
+          <div class="cell" style="background:#059669"></div>
+          <div class="cell" style="background:var(--accent)"></div>
+          More
+        </div>
+      </div>
+
+      <!-- Category expertise -->
+      <div class="panel">
+        <div class="panel-header"><span><span class="icon">🎯</span>Category Expertise</span></div>
+        <div class="expertise-list" id="expertiseList"></div>
+      </div>
+    </div>
+
+    <!-- Badges -->
+    <div class="panel" style="margin-bottom:1.5rem;">
+      <div class="panel-header"><span><span class="icon">🏅</span>Badges</span></div>
+      <div class="badges-grid" id="badgesGrid"></div>
+    </div>
+
+    <!-- Completed bounties -->
+    <div class="panel" style="margin-bottom:1.5rem;">
+      <div class="panel-header">
+        <span><span class="icon">✅</span>Completed Bounties</span>
+        <span id="completedCount" style="color:var(--muted);font-size:0.82rem;"></span>
+      </div>
+      <div class="bounty-list" id="bountyList"></div>
+    </div>
+
+    <!-- Onchain proof -->
+    <div class="panel" style="margin-bottom:1.5rem;">
+      <div class="panel-header"><span><span class="icon">⛓️</span>Onchain Payment Proof (Base)</span></div>
+      <div class="onchain-list" id="onchainList"></div>
+    </div>
+
+  </div><!-- /dashboard -->
+
+  <div id="emptyState" class="empty-state">
+    <div class="big-icon">🔍</div>
+    <div style="font-size:1.1rem;color:var(--text);margin-bottom:0.5rem;">Search for a contributor</div>
+    <div>Enter a wallet address or ENS name to view their onchain reputation dashboard.</div>
+    <div style="margin-top:1.5rem;">
+      <button onclick="loadDemoProfile()" style="background:var(--accent);color:#000;border:none;border-radius:8px;padding:0.6rem 1.5rem;font-weight:600;cursor:pointer;font-size:0.95rem;">
+        View demo profile
+      </button>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  owockibot reputation dashboard &mdash; data sourced from <a href="https://owockibot.xyz" target="_blank" rel="noopener">owockibot.xyz</a> &amp; Base onchain records
+</footer>
+
+<script>
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+const API_BASE = (typeof window !== 'undefined' && window.OWOCKIBOT_API_URL) ||
+                 'https://owockibot.xyz/api';
+
+// In-flight request deduplication (Map-based, 5s window — per project lessons)
+const _inflightRequests = new Map();
+async function fetchWithDedup(url, options = {}) {
+  const key = url;
+  if (_inflightRequests.has(key)) return _inflightRequests.get(key);
+  const promise = fetch(url, options).finally(() => {
+    setTimeout(() => _inflightRequests.delete(key), 5000);
+  });
+  _inflightRequests.set(key, promise);
+  return promise;
+}
+
+// ---------------------------------------------------------------------------
+// Demo data (mirrors scripts/sync.js MOCK_BOUNTIES for owk-001 contributor)
+// ---------------------------------------------------------------------------
+function buildDemoProfile(address) {
+  return {
+    address: address || '0xaBcD1234eFgH5678iJkL9012mNoP3456qRsT7890',
+    ens: 'contributor.eth',
+    name: 'Demo Contributor',
+    joinedAt: '2025-08-14',
+    repScore: 847,
+    rank: '🥇 Top 5%',
+    streak: 23,
+    completedBounties: [
+      { id: 'owk-001', title: 'Build an onchain reputation dashboard for contributors', category: 'Engineering', reward: 750, currency: 'USDC', completedAt: '2026-06-15', txHash: '0xabc1…def2' },
+      { id: 'owk-004', title: 'Design a contributor badge system (SVG assets)',          category: 'Design',      reward: 400, currency: 'USDC', completedAt: '2026-05-30', txHash: '0xbcd2…ef34' },
+      { id: 'owk-002', title: 'Write a Twitter/X thread series on public goods funding', category: 'Content',     reward: 200, currency: 'USDC', completedAt: '2026-05-10', txHash: '0xcde3…f456' },
+      { id: 'owk-003', title: 'Translate contributor docs into Portuguese (Brazil)',      category: 'Translation', reward: 150, currency: 'USDC', completedAt: '2026-04-20', txHash: '0xdef4…5678' },
+      { id: 'owk-007', title: 'Write integration tests for bounty escrow contract',      category: 'Engineering', reward: 300, currency: 'USDC', completedAt: '2026-03-18', txHash: '0xef56…789a' },
+      { id: 'owk-008', title: 'Community call recap — May 2026',                         category: 'Content',     reward: 75,  currency: 'USDC', completedAt: '2026-03-05', txHash: '0xf678…9abc' },
+    ],
+    activityWeeks: generateActivityWeeks(16, 23),
+  };
+}
+
+function generateActivityWeeks(numWeeks, streakDays) {
+  const weeks = [];
+  const today = new Date();
+  for (let w = numWeeks - 1; w >= 0; w--) {
+    const days = [];
+    for (let d = 6; d >= 0; d--) {
+      const daysAgo = w * 7 + d;
+      let level = 0;
+      if (daysAgo < streakDays) {
+        level = Math.floor(Math.random() * 3) + 1;
+        if (daysAgo < 7) level = 4;
+      } else if (Math.random() < 0.25) {
+        level = Math.floor(Math.random() * 2) + 1;
+      }
+      days.push(level);
+    }
+    weeks.push(days);
+  }
+  return weeks;
+}
+
+// ---------------------------------------------------------------------------
+// Reputation score → rank label
+// ---------------------------------------------------------------------------
+function rankLabel(score) {
+  if (score >= 900) return '🏆 Top 1%';
+  if (score >= 800) return '🥇 Top 5%';
+  if (score >= 650) return '🥈 Top 15%';
+  if (score >= 450) return '🥉 Top 30%';
+  return '🌱 Rising';
+}
+
+// ---------------------------------------------------------------------------
+// Category colours (mirrors sync.js CATEGORY_COLORS)
+// ---------------------------------------------------------------------------
+const CAT_COLORS = {
+  Engineering: { bg: '#2d1b69', text: '#a78bfa' },
+  Content:     { bg: '#0c2a3e', text: '#38bdf8' },
+  Design:      { bg: '#3b0a2e', text: '#f472b6' },
+  Research:    { bg: '#3b2000', text: '#fbbf24' },
+  Security:    { bg: '#3b0a0a', text: '#f87171' },
+  Translation: { bg: '#0a2e1a', text: '#34d399' },
+};
+function catStyle(cat) {
+  const c = CAT_COLORS[cat] || { bg: '#1e1e2e', text: '#94a3b8' };
+  return `background:${c.bg};color:${c.text};`;
+}
+function catBarColor(cat) {
+  const map = { Engineering: '#7c3aed', Content: '#0369a1', Design: '#be185d', Research: '#b45309', Security: '#dc2626', Translation: '#047857' };
+  return map[cat] || '#6b7280';
+}
+
+// ---------------------------------------------------------------------------
+// Render helpers
+// ---------------------------------------------------------------------------
+function renderProfile(profile) {
+  const initials = (profile.name || profile.address).slice(0, 2).toUpperCase();
+  document.getElementById('avatarEl').textContent = initials;
+  document.getElementById('profileName').textContent = profile.name || profile.ens || profile.address;
+  document.getElementById('profileAddress').textContent = profile.address;
+
+  // Tags
+  const tagsEl = document.getElementById('profileTags');
+  tagsEl.innerHTML = '';
+  const tags = [];
+  if (profile.ens) tags.push({ label: profile.ens, accent: true });
+  tags.push({ label: `Joined ${profile.joinedAt || '—'}` });
+  tags.push({ label: `${profile.completedBounties.length} bounties` });
+  tags.forEach(t => {
+    const span = document.createElement('span');
+    span.className = 'tag' + (t.accent ? ' accent' : '');
+    span.textContent = t.label;
+    tagsEl.appendChild(span);
+  });
+
+  // Rep score
+  const score = profile.repScore || computeRepScore(profile);
+  document.getElementById('repScore').textContent = score;
+  document.getElementById('repRank').textContent = profile.rank || rankLabel(score);
+
+  // Stats
+  const totalEarned = profile.completedBounties.reduce((s, b) => s + b.reward, 0);
+  const categories = [...new Set(profile.completedBounties.map(b => b.category))];
+  document.getElementById('statCompleted').textContent = profile.completedBounties.length;
+  document.getElementById('statEarned').textContent = '$' + totalEarned.toLocaleString();
+  document.getElementById('statStreak').textContent = profile.streak || 0;
+  document.getElementById('statCategories').textContent = categories.length;
+
+  // Streak grid
+  renderStreakGrid(profile.activityWeeks || generateActivityWeeks(16, profile.streak || 0));
+  document.getElementById('streakLabel').textContent = (profile.streak || 0) + ' day streak 🔥';
+
+  // Expertise bars
+  renderExpertise(profile.completedBounties);
+
+  // Badges
+  renderBadges(profile);
+
+  // Bounty list
+  renderBountyList(profile.completedBounties);
+
+  // Onchain proofs
+  renderOnchain(profile.completedBounties, profile.address);
+}
+
+function computeRepScore(profile) {
+  const base = profile.completedBounties.reduce((s, b) => s + b.reward, 0);
+  const diversityBonus = new Set(profile.completedBounties.map(b => b.category)).size * 30;
+  const streakBonus = (profile.streak || 0) * 2;
+  return Math.min(999, Math.round(base / 10 + diversityBonus + streakBonus));
+}
+
+function renderStreakGrid(weeks) {
+  const grid = document.getElementById('streakGrid');
+  grid.innerHTML = '';
+  weeks.forEach(days => {
+    days.forEach(level => {
+      const cell = document.createElement('div');
+      cell.className = 'streak-cell' + (level > 0 ? ` lvl${level}` : '');
+      grid.appendChild(cell);
+    });
+  });
+}
+
+function renderExpertise(bounties) {
+  const counts = {};
+  const earnings = {};
+  bounties.forEach(b => {
+    counts[b.category] = (counts[b.category] || 0) + 1;
+    earnings[b.category] = (earnings[b.category] || 0) + b.reward;
+  });
+  const sorted = Object.entries(earnings).sort((a, b) => b[1] - a[1]);
+  const max = sorted[0]?.[1] || 1;
+  const list = document.getElementById('expertiseList');
+  list.innerHTML = '';
+  sorted.forEach(([cat, earned]) => {
+    const pct = Math.round((earned / max) * 100);
+    const item = document.createElement('div');
+    item.className = 'expertise
